@@ -2640,162 +2640,162 @@
       renderStockExpenses();
       showToast('💸 บันทึกค่าใช้จ่ายเรียบร้อย');
     }
-
-    function deleteExpense(id) {
-      const d = getCurrentShopData();
-      if (!d || !d.expenses) return;
-      openConfirmModal('ยืนยันลบรายการค่าใช้จ่ายนี้?', () => {
-        d.expenses = d.expenses.filter(x => x.id !== id);
-        saveState();
-        renderStockExpenses();
-      });
-    }
-
-    function addStockItem() {
-      const d = getCurrentShopData();
-      if (!d) return;
-      const nameEl = document.getElementById('new-stock-name');
-      const qtyEl = document.getElementById('new-stock-qty');
-      const unitEl = document.getElementById('new-stock-unit');
-      const modeEl = document.getElementById('new-stock-mode');
-      const imgEl = document.getElementById('new-stock-img');
-      const name = (nameEl ? nameEl.value : '').trim();
-      if (!name) return;
-      const item = {
-        id: 'st_' + Date.now(),
-        name,
-        qty: Math.max(0, Number(qtyEl ? qtyEl.value : 0)),
-        unit: (unitEl ? unitEl.value : 'ชิ้น').trim() || 'ชิ้น',
-        mode: modeEl ? modeEl.value : 'auto',
-        img: ''
-      };
-      const finish = () => {
-        if (!d.stock) d.stock = [];
-        d.stock.push(item);
-        if (nameEl) nameEl.value = '';
-        if (qtyEl) qtyEl.value = '50';
-        if (unitEl) unitEl.value = 'ชิ้น';
-        if (imgEl) imgEl.value = '';
-        saveState();
-        renderStock();
-      };
-      if (imgEl && imgEl.files && imgEl.files[0]) {
-        const reader = new FileReader();
-        reader.onload = ev => { item.img = ev.target.result; finish(); };
-        reader.readAsDataURL(imgEl.files[0]);
+    // PROMOTIONS
+    function handlePromoTypeChange() {
+      const typeEl = document.getElementById('new-promo-type');
+      const valEl = document.getElementById('new-promo-value');
+      const freeEl = document.getElementById('new-promo-free');
+      if (!typeEl || !valEl || !freeEl) return;
+      if (typeEl.value === 'bxg') {
+        valEl.placeholder = 'ซื้อ X';
+        freeEl.classList.remove('hidden');
+      } else if (typeEl.value === 'amount') {
+        valEl.placeholder = 'ลดกี่ ฿';
+        freeEl.classList.add('hidden');
       } else {
-        finish();
+        valEl.placeholder = 'ลดกี่ %';
+        freeEl.classList.add('hidden');
       }
     }
 
-    function toggleStockMode(id) {
+    function renderPromotions() {
       const d = getCurrentShopData();
       if (!d) return;
-      const s = (d.stock || []).find(x => x.id === id);
-      if (!s) return;
-      s.mode = s.mode === 'auto' ? 'manual' : 'auto';
-      saveState();
-      renderStock();
+      if (!d.promotions) d.promotions = [];
+
+      const menuBox = document.getElementById('promo-menu-checkboxes');
+      if (menuBox) {
+        menuBox.innerHTML = (d.menus || []).map(m => `
+          <label class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl border cursor-pointer" style="border-color: var(--border-subtle)">
+            <input type="checkbox" name="promo-menu-cb" value="${m.id}" />
+            <span>${m.emoji || '🍽️'} ${m.name}</span>
+          </label>
+        `).join('') || '<span class="opacity-60">ยังไม่มีเมนู</span>';
+      }
+
+      handlePromoTypeChange();
+
+      const listBox = document.getElementById('promo-list');
+      if (!listBox) return;
+      listBox.innerHTML = d.promotions.map(p => {
+        const menuNames = (!p.menuIds || p.menuIds.length === 0)
+          ? 'ทุกเมนู'
+          : p.menuIds.map(mid => {
+              const m = (d.menus || []).find(x => x.id === mid);
+              return m ? m.name : '';
+            }).filter(Boolean).join(', ');
+        return `
+          <div class="surface-card rounded-2xl p-4 space-y-2 border ${p.active ? 'border-emerald-500/60 bg-emerald-500/5' : 'opacity-70'}">
+            <div class="flex items-start justify-between gap-2">
+              <div>
+                <div class="flex items-center gap-2 flex-wrap">
+                  <span class="px-2 py-0.5 rounded-lg bg-rose-500 text-white text-[11px] font-bold">🎉 ${getPromoBadgeText(p)}</span>
+                  <span class="font-bold text-sm">${p.name}</span>
+                </div>
+                <div class="text-[11px] mt-1" style="color: var(--text-muted)">📅 ${getPromoDateLabel(p)}</div>
+                <div class="text-[11px]" style="color: var(--text-muted)">🍽️ เมนูที่ร่วม: ${menuNames}</div>
+              </div>
+              <div class="flex flex-col gap-1 shrink-0">
+                <button type="button" onclick="togglePromoActive('${p.id}')" class="px-2.5 py-1 rounded-lg text-[11px] font-bold ${p.active ? 'bg-emerald-600 text-white' : 'nav-btn'}">
+                  ${p.active ? '✅ เปิดอยู่' : 'ปิดอยู่'}
+                </button>
+                <button type="button" onclick="deletePromotion('${p.id}')" class="px-2.5 py-1 rounded-lg bg-rose-500/20 text-rose-400 text-[11px] font-bold">ลบ</button>
+              </div>
+            </div>
+          </div>
+        `;
+      }).join('') || '<div class="text-xs opacity-60 col-span-full text-center py-6">ยังไม่มีโปรโมชั่น</div>';
     }
 
-    function quickAdjustStock(id, delta) {
+    function addPromotion() {
       const d = getCurrentShopData();
       if (!d) return;
-      const s = (d.stock || []).find(x => x.id === id);
-      if (!s) return;
-      const nextQty = Math.max(0, Number(s.qty || 0) + delta);
-      const label = delta < 0 ? `เบิกออก ${Math.abs(delta)}` : `รับเข้า ${delta}`;
-      openConfirmModal(`ยืนยันยอด: ${s.name}\n${label} ${s.unit || 'ชิ้น'}\nคงเหลือใหม่: ${nextQty} ${s.unit || 'ชิ้น'}`, () => {
-        s.qty = nextQty;
-        logStockMovement(d, s, delta, delta < 0 ? 'เบิกออกเอง' : 'รับเข้าเอง');
-        saveState();
-        renderStock();
-      });
-    }
+      const name = (document.getElementById('new-promo-name').value || '').trim();
+      const type = (document.getElementById('new-promo-type').value || 'percent');
+      const value = Math.max(1, Number(document.getElementById('new-promo-value').value || 1));
+      const freeQty = Math.max(1, Number(document.getElementById('new-promo-free').value || 1));
+      const startDate = (document.getElementById('new-promo-start').value || '').trim();
+      const endDate = (document.getElementById('new-promo-end').value || '').trim();
+      const days = [...document.querySelectorAll('input[name="promo-day-cb"]:checked')].map(cb => Number(cb.value));
+      const menuIds = [...document.querySelectorAll('input[name="promo-menu-cb"]:checked')].map(cb => cb.value);
 
-    function deleteStockItem(id) {
-      const d = getCurrentShopData();
-      if (!d) return;
-      const s = (d.stock || []).find(x => x.id === id);
-      if (!s) return;
-      if (Number(s.qty || 0) > 0) {
-        openConfirmModal(`ไม่สามารถลบ "${s.name}" ได้\nกรุณาตัดยอดคงเหลือให้เป็น 0 ก่อนจึงจะลบรายการนี้ได้ (คงเหลือ ${Number(s.qty || 0)} ${s.unit || 'ชิ้น'})`, () => {});
+      if (!name) {
+        showToast('⚠️ กรุณากรอกชื่อโปรโมชั่น', 'warn');
         return;
       }
-      openConfirmModal(`ยืนยันลบรายการสต๊อก "${s.name}"?`, () => {
-        d.stock = (d.stock || []).filter(x => x.id !== id);
-        if (d.options && d.options.containers) {
-          d.options.containers.forEach(c => {
-            if (c.stockIds) c.stockIds = c.stockIds.filter(sid => sid !== id);
-          });
-        }
+      if (!d.promotions) d.promotions = [];
+      const promo = {
+        id: 'p_' + Date.now(),
+        name,
+        type,
+        value,
+        freeQty: type === 'bxg' ? freeQty : 0,
+        startDate,
+        endDate,
+        days,
+        menuIds,
+        active: true
+      };
+      d.promotions.unshift(promo);
+      document.getElementById('new-promo-name').value = '';
+      saveState();
+      renderPromotions();
+      syncPromotionsToSheet();
+      showToast(`🎉 เพิ่มโปรโมชั่น "${name}" เรียบร้อย`);
+    }
+
+    function togglePromoActive(id) {
+      const d = getCurrentShopData();
+      if (!d || !d.promotions) return;
+      const p = d.promotions.find(x => x.id === id);
+      if (!p) return;
+      p.active = !p.active;
+      saveState();
+      renderPromotions();
+      syncPromotionsToSheet();
+    }
+
+    function deletePromotion(id) {
+      const d = getCurrentShopData();
+      if (!d || !d.promotions) return;
+      openConfirmModal('ยืนยันลบโปรโมชั่นนี้?', () => {
+        d.promotions = d.promotions.filter(x => x.id !== id);
         saveState();
-        renderStock();
+        renderPromotions();
+        syncPromotionsToSheet();
       });
     }
 
-    function exportStockXlsx() {
-      const d = getCurrentShopData();
-      if (!d || typeof XLSX === 'undefined') return;
-      const rows = (d.stock || []).map(s => ({
-        'ชื่อรายการ': s.name,
-        'คงเหลือ': Number(s.qty || 0),
-        'หน่วย': s.unit || 'ชิ้น',
-        'ประเภท': s.mode === 'auto' ? 'ตัดจากการขาย' : 'เบิกเอง'
-      }));
-      const ws = XLSX.utils.json_to_sheet(rows);
-      const wb = XLSX.utils.book_new();
-      XLSX.utils.book_append_sheet(wb, ws, 'Stock');
-      XLSX.writeFile(wb, `stock_${getLocalTodayIso()}.xlsx`);
-    }
-
-    function exportStockCsv() {
+    function printPromoPoster() {
       const d = getCurrentShopData();
       if (!d) return;
-      const lines = ['ชื่อรายการ,คงเหลือ,หน่วย,ประเภท'];
-      (d.stock || []).forEach(s => {
-        lines.push(`"${(s.name || '').replace(/"/g, '""')}",${Number(s.qty || 0)},"${s.unit || 'ชิ้น'}","${s.mode === 'auto' ? 'ตัดจากการขาย' : 'เบิกเอง'}"`);
-      });
-      const blob = new Blob(['\uFEFF' + lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
-      const a = document.createElement('a');
-      a.href = URL.createObjectURL(blob);
-      a.download = `stock_${getLocalTodayIso()}.csv`;
-      a.click();
-    }
-
-    function printStockPdf() {
-      const d = getCurrentShopData();
-      if (!d) return;
+      const activePromos = (d.promotions || []).filter(p => p.active);
       document.getElementById('print-area').innerHTML = `
-        <div class="text-center font-bold text-sm">${d.name}</div>
-        <div class="text-center text-[11px] font-bold mb-2">รายงานสต๊อกสินค้า (${new Date().toLocaleDateString('th-TH')})</div>
-        <table class="w-full text-[11px] border-t border-b">
-          <thead><tr class="text-left border-b"><th class="py-1">รายการ</th><th class="py-1">คงเหลือ</th><th class="py-1">ประเภท</th></tr></thead>
-          <tbody>
-            ${(d.stock || []).map(s => `
-              <tr class="border-b"><td class="py-1">${s.name}</td><td class="py-1">${s.qty} ${s.unit || 'ชิ้น'}</td><td class="py-1">${s.mode === 'auto' ? 'ตัดจากการขาย' : 'เบิกเอง'}</td></tr>
-            `).join('')}
-          </tbody>
-        </table>
+        <div class="text-center font-bold text-lg">${d.name}</div>
+        <div class="text-center text-sm font-bold text-rose-600 mb-3">🎉 โปรโมชั่นพิเศษ</div>
+        <div class="space-y-3">
+          ${activePromos.map(p => `
+            <div class="border-2 border-dashed border-slate-400 rounded-xl p-3 text-center">
+              <div class="text-base font-bold">${p.name}</div>
+              <div class="text-xl font-bold text-rose-600 my-1">${getPromoBadgeText(p)}</div>
+              <div class="text-[11px] text-slate-600">${getPromoDateLabel(p)}</div>
+            </div>
+          `).join('') || '<div class="text-center text-xs text-slate-400">ยังไม่มีโปรโมชั่นที่เปิดอยู่</div>'}
+        </div>
       `;
       document.getElementById('print-modal').classList.remove('hidden');
     }
 
-    // ADMIN
-    function renderAdmin() {
-      document.getElementById('admin-shops-list').innerHTML = state.users.filter(u => u.role !== 'admin').map(u => {
-        const sh = state.shops[u.shopId];
-        return `
-          <div class="surface-card rounded-2xl p-4 space-y-2">
-            <div class="font-bold text-sm">${sh ? sh.name : u.shopId}</div>
-            <div class="text-xs" style="color: var(--text-muted)">ผู้ใช้: ${u.username} • สถานะ: ${u.approved ? 'อนุมัติแล้ว' : 'รออนุมัติ'}</div>
-            <div class="flex gap-2">
-              ${!u.approved ? `<button onclick="approveUser('${u.username}')" class="px-3 py-1 rounded-lg bg-emerald-600 text-white text-xs font-bold">อนุมัติ</button>` : ''}
-              <button onclick="previewShop('${u.shopId}')" class="px-3 py-1 rounded-lg nav-btn text-xs">เปิดดูร้าน</button>
-            </div>
-          </div>
-        `;
-      }).join('');
+    function syncMenusToSheet() {
+      const d = getCurrentShopData();
+      if (!d || !currentShopId) return;
+      callGasPost({ action: 'syncMenus', shopId: currentShopId, menus: d.menus || [] });
+    }
+
+    function syncPromotionsToSheet() {
+      const d = getCurrentShopData();
+      if (!d || !currentShopId) return;
+      callGasPost({ action: 'syncPromotions', shopId: currentShopId, promotions: d.promotions || [] });
     }
 
     // MENU
@@ -2860,6 +2860,8 @@
         if (imgInp) imgInp.value = '';
         saveState();
         renderMenu();
+        syncMenusToSheet();
+        showToast(`✅ บันทึกเมนู "${item.name}" และส่งขึ้นชีทแล้ว`);
       };
       const fileInput = document.getElementById('new-menu-img');
       if (fileInput && fileInput.files && fileInput.files[0]) {
@@ -2936,6 +2938,7 @@
         saveState();
         closeEditMenuModal();
         renderMenu();
+        syncMenusToSheet();
         if (currentView === 'pos') renderPos();
         showToast(`✅ บันทึกเมนู "${m.name}" เรียบร้อย`);
       };
@@ -2959,6 +2962,7 @@
         d.menus = (d.menus || []).filter(x => x.id !== id);
         saveState();
         renderMenu();
+        syncMenusToSheet();
         if (currentView === 'pos') renderPos();
       });
     }
